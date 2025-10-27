@@ -1,0 +1,21 @@
+# Icon files (will be generated)
+icons/*.png
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Chrome extension package
+*.crx
+*.pem
+*.zip
+
+# Logs
+*.log
