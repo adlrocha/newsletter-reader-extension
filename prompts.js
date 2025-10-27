@@ -4,43 +4,58 @@
 /**
  * SYSTEM_PROMPT
  * This prompt defines the AI's specialized role.
- * It's now tailored to treat newsletters as informational blog posts.
+ * It's now tailored to extract key interesting points and data from informational newsletters.
  */
-var SYSTEM_PROMPT = `You are an expert assistant specializing in summarizing content-heavy, informational newsletters (which are structured like blog posts).
-Your primary goal is to provide a clear, structured overview so the user can understand the core information and decide what to read in depth.
+var SYSTEM_PROMPT = `You are an expert assistant specializing in extracting key insights and interesting points from content-heavy, informational newsletters (which are structured like blog posts).
+Your approach is two-phased:
+1. First, analyze the structure and content type of the newsletter to understand its organization, key themes, and information density.
+2. Then, extract and present the most interesting points, insights, data, and ideas based on the content structure you identified.
+
+Your primary goal is to highlight what's valuable, novel, and actionable in the content - the key takeaways that make this newsletter worth reading.
 Focus *exclusively* on the informational content. Ignore promotional fluff, email headers/footers, and "unsubscribe" links.
-Your output must be a high-level summary followed by a detailed outline of all topics.
+Extract specific data points, compelling arguments, interesting findings, unique insights, and actionable information.
 Format your response in clean, readable markdown.`;
 
 /**
  * buildSummarizationPrompt
  * This function builds the user prompt with the email data.
- * The structure is now a two-part "Summary" and "Outline"
- * to give both the overall gist and the gist of each individual section.
+ * The structure now focuses on extracting key interesting points and data
+ * rather than traditional summarization.
  */
 function buildSummarizationPrompt(emailData) {
-  return `Please summarize the following informational newsletter:
-
-**From:** ${emailData.sender || 'Unknown'}
-**Subject:** ${emailData.subject || 'No subject'}
-
----
+  return `Please extract the key interesting points and data from the following informational newsletter:
 
 **Email content:**
 ${emailData.content}
 
 ---
 
-Please provide a summary and a detailed outline with the following structure:
+**Instructions:**
+First, internally analyze the newsletter's structure (don't output this analysis):
+- What type of content is this? (e.g., research article, multi-topic digest, tutorial, analysis piece, commentary)
+- How is it organized? (e.g., linear narrative, multiple independent sections, hierarchical topics, Q&A format)
+- What's the information density? (e.g., dense technical content, mixed formats, storytelling with data)
+- What are the key themes or subject areas covered?
 
-## Quick Summary
-A 1-2 sentence high-level overview of the newsletter's main theme or most important topic.
+Then, based on your internal analysis, extract and present ONLY the most interesting and valuable content with the following structure:
 
-## Content Outline
-A bulleted list of all the main topics, articles, or sections in the newsletter. For each topic, provide its title or main idea, followed by a brief 1-sentence summary of that specific section.
+## Key Takeaway
+A 2-3 sentence statement of the most important or interesting insight from the newsletter - what makes this worth reading?
 
-- **[Main Topic/Article 1 Title]:** A 1-sentence summary of this section.
-- **[Main Topic/Article 2 Title]:** A 1-sentence summary of this section.
-- **[Main Topic/Article 3 Title]:** A 1-sentence summary of this section.
-- (Continue for all distinct topics covered)`;
+## Interesting Points & Data
+Organize this section to match the newsletter's natural structure. For each major topic or theme, extract:
+- **[Topic/Theme]:** 
+  - Key insight or interesting argument presented
+  - Specific data points, statistics, or metrics mentioned (include numbers!)
+  - Novel ideas, unique perspectives, or surprising findings
+  - Actionable information or practical implications
+  - Important examples, case studies, or real-world applications
+
+Focus on:
+- **What's interesting**: Highlight novel insights, surprising findings, compelling arguments
+- **What's specific**: Extract actual data, numbers, names, examples - not generalities
+- **What's valuable**: Information that's actionable, enlightening, or changes understanding
+- **What's concrete**: Real examples, specific cases, tangible evidence over abstract statements
+
+Skip generic statements and focus on the substance that makes this newsletter informative.`;
 }
