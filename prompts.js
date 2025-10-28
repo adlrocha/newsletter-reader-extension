@@ -29,15 +29,7 @@ function buildSummarizationPrompt(emailData) {
 ${emailData.content}
 
 ---
-
-**instructions:**
-first, internally analyze the newsletter's structure (don't output this analysis):
-- what type of content is this? (e.g., research article, multi-topic digest, tutorial, analysis piece, commentary)
-- how is it organized? (e.g., linear narrative, multiple independent sections, hierarchical topics, q&a format)
-- what's the information density? (e.g., dense technical content, mixed formats, storytelling with data)
-- what are the key themes or subject areas covered?
-
-Then, based on your internal analysis, extract and present ONLY the most interesting and valuable content with the following structure:
+Extract and present ONLY the most interesting and valuable content with the following structure:
 
 ## Key Takeaway
 A 2-3 sentence statement of the most important or interesting insight from the newsletter - what makes this worth reading?
@@ -57,7 +49,7 @@ Focus on:
 - **What's valuable**: Information that's actionable, enlightening, or changes understanding
 - **What's concrete**: Real examples, specific cases, tangible evidence over abstract statements
 
-Skip generic statements and focus on the substance that makes this newsletter informative.`;
+Skip generic statements and focus on the substance that makes this newsletter informative.Focus on conclusions and general trends that can benefit me as an investor and entrepreneur.`;
 }
 
 /**
