@@ -19,3 +19,19 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Environment and config files (safety)
+.env
+.env.local
+config.local.js
+
+# Personal test files
+test/
+scratch/
+notes.md
+personal-notes/
+
+# Node modules (if build tooling is added later)
+node_modules/
+package-lock.json
+yarn.lock

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Newsletter Reader - AI Email Summarizer",
+  "name": "Newsletter Reader - AI Insight Extractor",
   "version": "1.0.0",
-  "description": "Summarize emails in Tutanota using local LLM via OpenAI-compatible API",
+  "description": "Extract key insights and data from content-heavy newsletters using local LLM via OpenAI-compatible API",
   "permissions": [
     "storage",
     "activeTab"
