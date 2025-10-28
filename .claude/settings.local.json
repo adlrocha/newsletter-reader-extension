@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(chmod:*)",
-      "Bash(node test-prompts.js:*)"
+      "Bash(node test-prompts.js:*)",
+      "mcp__ide__getDiagnostics"
     ],
     "deny": [],
     "ask": []

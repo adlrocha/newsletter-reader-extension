@@ -7,6 +7,30 @@ const script = document.createElement('script');
 script.src = chrome.runtime.getURL('markdown-renderer.js');
 document.head.appendChild(script);
 
+// Setup streaming connection
+let streamingPort = null;
+let currentStreamingElement = null;
+let streamingBuffer = '';
+
+function initStreamingConnection() {
+  if (streamingPort) {
+    streamingPort.disconnect();
+  }
+
+  streamingPort = chrome.runtime.connect({ name: 'streaming' });
+
+  streamingPort.onMessage.addListener((message) => {
+    if (message.type === 'summary') {
+      handleSummaryStream(message);
+    } else if (message.type === 'answer') {
+      handleAnswerStream(message);
+    }
+  });
+}
+
+// Initialize streaming on load
+initStreamingConnection();
+
 // Listen for messages from popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log('Newsletter Reader: Received message:', request);
@@ -77,6 +101,115 @@ function createFloatingButton() {
   console.log('Newsletter Reader: Floating button added to page');
 }
 
+// Handle summary stream
+function handleSummaryStream(message) {
+  if (!message.done) {
+    // Accumulate tokens
+    streamingBuffer += message.token;
+
+    // Update the streaming element
+    if (currentStreamingElement) {
+      if (typeof renderMarkdown === 'function') {
+        currentStreamingElement.innerHTML = renderMarkdown(streamingBuffer);
+      } else {
+        currentStreamingElement.textContent = streamingBuffer;
+      }
+
+      // Add blinking cursor
+      const cursor = currentStreamingElement.querySelector('.streaming-cursor');
+      if (!cursor) {
+        const cursorSpan = document.createElement('span');
+        cursorSpan.className = 'streaming-cursor';
+        cursorSpan.textContent = '▊';
+        currentStreamingElement.appendChild(cursorSpan);
+      }
+
+      // Update max-height for growing content
+      const section = currentStreamingElement.closest('.collapsible-section');
+      if (section && !section.classList.contains('collapsed')) {
+        currentStreamingElement.style.maxHeight = currentStreamingElement.scrollHeight + 'px';
+      }
+    }
+  } else {
+    // Streaming complete - remove cursor
+    if (currentStreamingElement) {
+      const cursor = currentStreamingElement.querySelector('.streaming-cursor');
+      if (cursor) {
+        cursor.remove();
+      }
+
+      // Final max-height update
+      const section = currentStreamingElement.closest('.collapsible-section');
+      if (section && !section.classList.contains('collapsed')) {
+        currentStreamingElement.style.maxHeight = currentStreamingElement.scrollHeight + 'px';
+      }
+    }
+    streamingBuffer = '';
+    currentStreamingElement = null;
+  }
+}
+
+// Handle answer stream
+function handleAnswerStream(message) {
+  if (!message.done) {
+    // Find the current answer element (last qa-answer message)
+    const conversation = document.getElementById('qa-conversation');
+    if (conversation) {
+      const answers = conversation.querySelectorAll('.qa-answer');
+      const lastAnswer = answers[answers.length - 1];
+
+      if (lastAnswer) {
+        const textDiv = lastAnswer.querySelector('.qa-message-text');
+        if (textDiv) {
+          streamingBuffer += message.token;
+
+          if (typeof renderMarkdown === 'function') {
+            textDiv.innerHTML = renderMarkdown(streamingBuffer);
+          } else {
+            textDiv.textContent = streamingBuffer;
+          }
+
+          // Add blinking cursor
+          const cursor = textDiv.querySelector('.streaming-cursor');
+          if (!cursor) {
+            const cursorSpan = document.createElement('span');
+            cursorSpan.className = 'streaming-cursor';
+            cursorSpan.textContent = '▊';
+            textDiv.appendChild(cursorSpan);
+          }
+
+          // Scroll to bottom
+          conversation.scrollTop = conversation.scrollHeight;
+
+          // Update max-height for growing content
+          const qaSection = conversation.closest('.collapsible-content');
+          const section = conversation.closest('.collapsible-section');
+          if (qaSection && section && !section.classList.contains('collapsed')) {
+            qaSection.style.maxHeight = qaSection.scrollHeight + 'px';
+          }
+        }
+      }
+    }
+  } else {
+    // Streaming complete - remove cursor
+    const conversation = document.getElementById('qa-conversation');
+    if (conversation) {
+      const cursor = conversation.querySelector('.streaming-cursor');
+      if (cursor) {
+        cursor.remove();
+      }
+
+      // Final max-height update
+      const qaSection = conversation.closest('.collapsible-content');
+      const section = conversation.closest('.collapsible-section');
+      if (qaSection && section && !section.classList.contains('collapsed')) {
+        qaSection.style.maxHeight = qaSection.scrollHeight + 'px';
+      }
+    }
+    streamingBuffer = '';
+  }
+}
+
 // Handle summarize button click
 async function handleSummarizeClick() {
   console.log('Newsletter Reader: Summarize button clicked');
@@ -88,7 +221,16 @@ async function handleSummarizeClick() {
     return;
   }
 
-  showSummaryPanel('Generating summary...');
+  // Show panel with loading indicator
+  showSummaryPanel('', emailData, false, true);
+
+  // Setup streaming element
+  const summaryText = document.querySelector('.summary-text');
+  if (summaryText) {
+    currentStreamingElement = summaryText;
+    streamingBuffer = '';
+    summaryText.innerHTML = '<span class="streaming-cursor">▊</span>';
+  }
 
   try {
     const response = await chrome.runtime.sendMessage({
@@ -96,9 +238,7 @@ async function handleSummarizeClick() {
       emailData: emailData
     });
 
-    if (response.success) {
-      showSummaryPanel(response.summary, emailData);
-    } else {
+    if (!response.success) {
       showSummaryPanel(`Error: ${response.error}`, null, true);
     }
   } catch (error) {
@@ -107,7 +247,7 @@ async function handleSummarizeClick() {
 }
 
 // Show summary panel
-function showSummaryPanel(content, emailData = null, isError = false) {
+function showSummaryPanel(content, emailData = null, isError = false, isStreaming = false) {
   // Remove existing panel if present
   const existingPanel = document.getElementById('newsletter-reader-panel');
   if (existingPanel) {
@@ -118,6 +258,24 @@ function showSummaryPanel(content, emailData = null, isError = false) {
   const summaryPanel = document.createElement('div');
   summaryPanel.id = 'newsletter-reader-panel';
   summaryPanel.className = isError ? 'error' : '';
+
+  // Store email data on panel for Q&A
+  if (emailData) {
+    summaryPanel.dataset.emailData = JSON.stringify(emailData);
+  }
+
+  // Prevent Tutanota keyboard shortcuts from interfering with the entire panel
+  summaryPanel.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+  });
+
+  summaryPanel.addEventListener('keyup', (e) => {
+    e.stopPropagation();
+  });
+
+  summaryPanel.addEventListener('keypress', (e) => {
+    e.stopPropagation();
+  });
 
   // Header
   const header = document.createElement('div');
@@ -151,22 +309,234 @@ function showSummaryPanel(content, emailData = null, isError = false) {
     contentDiv.appendChild(divider);
   }
 
+  // Summary section with collapse
+  const summarySection = document.createElement('div');
+  summarySection.className = 'collapsible-section';
+
+  const summaryHeader = document.createElement('div');
+  summaryHeader.className = 'collapsible-header';
+  summaryHeader.innerHTML = '<span class="collapse-icon">▼</span><strong>Summary</strong>';
+  summaryHeader.onclick = () => toggleCollapse(summaryHeader);
+
   const summaryText = document.createElement('div');
-  summaryText.className = 'summary-text';
+  summaryText.className = 'summary-text collapsible-content';
 
   // Render markdown if renderMarkdown function is available
-  if (typeof renderMarkdown === 'function' && !isError) {
+  if (isStreaming) {
+    summaryText.innerHTML = '<span class="streaming-cursor">▊</span>';
+  } else if (typeof renderMarkdown === 'function' && !isError) {
     summaryText.innerHTML = renderMarkdown(content);
   } else {
     summaryText.textContent = content;
   }
 
-  contentDiv.appendChild(summaryText);
+  summarySection.appendChild(summaryHeader);
+  summarySection.appendChild(summaryText);
+  contentDiv.appendChild(summarySection);
+
+  // Set initial max-height for smooth transitions
+  setTimeout(() => {
+    summaryText.style.maxHeight = summaryText.scrollHeight + 'px';
+  }, 0);
+
+  // Add Q&A section if we have email data and no error
+  if (emailData && !isError) {
+    const qaSection = createQASection();
+    contentDiv.appendChild(qaSection);
+  }
 
   summaryPanel.appendChild(header);
   summaryPanel.appendChild(contentDiv);
 
   document.body.appendChild(summaryPanel);
+}
+
+// Toggle collapse state
+function toggleCollapse(header) {
+  const section = header.parentElement;
+  const content = section.querySelector('.collapsible-content');
+  const icon = header.querySelector('.collapse-icon');
+
+  if (section.classList.contains('collapsed')) {
+    section.classList.remove('collapsed');
+    content.style.maxHeight = content.scrollHeight + 'px';
+    icon.textContent = '▼';
+  } else {
+    section.classList.add('collapsed');
+    content.style.maxHeight = '0';
+    icon.textContent = '▶';
+  }
+}
+
+// Create Q&A section
+function createQASection() {
+  const qaOuterSection = document.createElement('div');
+  qaOuterSection.className = 'collapsible-section';
+
+  // Divider
+  const divider = document.createElement('hr');
+  qaOuterSection.appendChild(divider);
+
+  // Q&A Header (collapsible)
+  const qaHeader = document.createElement('div');
+  qaHeader.className = 'collapsible-header';
+  qaHeader.innerHTML = '<span class="collapse-icon">▼</span><strong>💬 Ask Questions</strong>';
+  qaHeader.onclick = () => toggleCollapse(qaHeader);
+  qaOuterSection.appendChild(qaHeader);
+
+  // Q&A Content (collapsible)
+  const qaSection = document.createElement('div');
+  qaSection.className = 'qa-section collapsible-content';
+
+  // Conversation history
+  const conversationDiv = document.createElement('div');
+  conversationDiv.className = 'qa-conversation';
+  conversationDiv.id = 'qa-conversation';
+  qaSection.appendChild(conversationDiv);
+
+  // Input section
+  const inputSection = document.createElement('div');
+  inputSection.className = 'qa-input-section';
+
+  const inputField = document.createElement('input');
+  inputField.type = 'text';
+  inputField.className = 'qa-input';
+  inputField.placeholder = 'Ask a question about this email...';
+  inputField.id = 'qa-input';
+
+  const askButton = document.createElement('button');
+  askButton.className = 'qa-ask-btn';
+  askButton.textContent = 'Ask';
+  askButton.onclick = handleAskQuestion;
+
+  // Prevent Tutanota keyboard shortcuts from interfering with input
+  inputField.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+  });
+
+  inputField.addEventListener('keyup', (e) => {
+    e.stopPropagation();
+  });
+
+  // Allow Enter key to submit
+  inputField.addEventListener('keypress', (e) => {
+    e.stopPropagation(); // Prevent Tutanota from capturing this event
+    if (e.key === 'Enter' && inputField.value.trim()) {
+      handleAskQuestion();
+    }
+  });
+
+  inputSection.appendChild(inputField);
+  inputSection.appendChild(askButton);
+  qaSection.appendChild(inputSection);
+
+  qaOuterSection.appendChild(qaSection);
+
+  // Set initial max-height for smooth transitions
+  setTimeout(() => {
+    qaSection.style.maxHeight = qaSection.scrollHeight + 'px';
+  }, 0);
+
+  return qaOuterSection;
+}
+
+// Handle asking a question
+async function handleAskQuestion() {
+  const inputField = document.getElementById('qa-input');
+  const question = inputField.value.trim();
+
+  if (!question) {
+    return;
+  }
+
+  // Get email data from panel
+  const panel = document.getElementById('newsletter-reader-panel');
+  const emailData = JSON.parse(panel.dataset.emailData);
+
+  // Clear input
+  inputField.value = '';
+
+  // Add question to conversation
+  addMessageToConversation('question', question);
+
+  // Add streaming answer placeholder
+  addMessageToConversation('answer', '');
+  streamingBuffer = '';
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      action: 'askQuestion',
+      question: question,
+      emailData: emailData
+    });
+
+    if (!response.success) {
+      // Replace last answer with error
+      const conversation = document.getElementById('qa-conversation');
+      const answers = conversation.querySelectorAll('.qa-answer');
+      const lastAnswer = answers[answers.length - 1];
+      if (lastAnswer) {
+        lastAnswer.remove();
+      }
+      addMessageToConversation('answer', `Error: ${response.error}`, true);
+    }
+  } catch (error) {
+    // Replace last answer with error
+    const conversation = document.getElementById('qa-conversation');
+    const answers = conversation.querySelectorAll('.qa-answer');
+    const lastAnswer = answers[answers.length - 1];
+    if (lastAnswer) {
+      lastAnswer.remove();
+    }
+    addMessageToConversation('answer', `Error: ${error.message}`, true);
+  }
+}
+
+// Add message to conversation
+function addMessageToConversation(type, content, isError = false) {
+  const conversationDiv = document.getElementById('qa-conversation');
+
+  const messageDiv = document.createElement('div');
+  messageDiv.className = `qa-message qa-${type}`;
+  if (isError) {
+    messageDiv.classList.add('qa-error');
+  }
+
+  // Generate unique ID for this message
+  const messageId = `qa-msg-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
+  messageDiv.id = messageId;
+
+  const label = document.createElement('div');
+  label.className = 'qa-message-label';
+  label.textContent = type === 'question' ? 'Q:' : 'A:';
+
+  const text = document.createElement('div');
+  text.className = 'qa-message-text';
+
+  // Render markdown for answers if available
+  if (type === 'answer' && typeof renderMarkdown === 'function' && !isError) {
+    text.innerHTML = renderMarkdown(content);
+  } else {
+    text.textContent = content;
+  }
+
+  messageDiv.appendChild(label);
+  messageDiv.appendChild(text);
+
+  conversationDiv.appendChild(messageDiv);
+
+  // Scroll to bottom
+  conversationDiv.scrollTop = conversationDiv.scrollHeight;
+
+  return messageId;
+}
+
+// Remove message from conversation
+function removeMessageFromConversation(messageId) {
+  const message = document.getElementById(messageId);
+  if (message) {
+    message.remove();
+  }
 }
 
 // Show notification

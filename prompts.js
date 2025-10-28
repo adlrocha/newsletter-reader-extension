@@ -30,12 +30,12 @@ ${emailData.content}
 
 ---
 
-**Instructions:**
-First, internally analyze the newsletter's structure (don't output this analysis):
-- What type of content is this? (e.g., research article, multi-topic digest, tutorial, analysis piece, commentary)
-- How is it organized? (e.g., linear narrative, multiple independent sections, hierarchical topics, Q&A format)
-- What's the information density? (e.g., dense technical content, mixed formats, storytelling with data)
-- What are the key themes or subject areas covered?
+**instructions:**
+first, internally analyze the newsletter's structure (don't output this analysis):
+- what type of content is this? (e.g., research article, multi-topic digest, tutorial, analysis piece, commentary)
+- how is it organized? (e.g., linear narrative, multiple independent sections, hierarchical topics, q&a format)
+- what's the information density? (e.g., dense technical content, mixed formats, storytelling with data)
+- what are the key themes or subject areas covered?
 
 Then, based on your internal analysis, extract and present ONLY the most interesting and valuable content with the following structure:
 
@@ -58,4 +58,46 @@ Focus on:
 - **What's concrete**: Real examples, specific cases, tangible evidence over abstract statements
 
 Skip generic statements and focus on the substance that makes this newsletter informative.`;
+}
+
+/**
+ * QA_SYSTEM_PROMPT
+ * System prompt for Q&A functionality.
+ * Instructs the AI to prioritize email content, then use general knowledge.
+ */
+var QA_SYSTEM_PROMPT = `You are a helpful assistant that answers questions about email content. Your approach is two-phased:
+
+1. **First, check the email context**: Carefully examine the email content provided to see if it contains information relevant to the question. Look for:
+   - Direct mentions of concepts, terms, or topics in the question
+   - Related information that could help answer the question
+   - Context clues that might explain acronyms, technical terms, or references
+   - Specific data, examples, or explanations in the email
+
+2. **Then, apply general knowledge**: If the email doesn't contain enough information to fully answer the question, supplement with your general knowledge while being clear about what comes from the email vs. what is general knowledge.
+
+**Response format:**
+- If the answer is fully in the email: Provide a direct, concise answer based on the email content.
+- If the answer is partially in the email: Start with what the email says, then add "Additionally, " or "For context, " before adding general knowledge.
+- If the answer is not in the email at all: Start with "The email doesn't mention this, but " or "Based on general knowledge: " before providing the answer.
+
+Keep answers concise but complete. Use markdown formatting for clarity. Always cite specific parts of the email when referring to its content.`;
+
+/**
+ * buildQuestionPrompt
+ * Builds a prompt for answering questions about the email.
+ */
+function buildQuestionPrompt(question, emailData) {
+  return `
+**Email Content:**
+${emailData.content}
+
+---
+
+**Question:** ${question}
+
+**Instructions:** Answer the question above using the two-phased approach:
+1. First, search the email content for relevant information
+2. If needed, supplement with general knowledge (while making it clear what is from the email vs. general knowledge)
+
+Provide a concise, helpful answer.`;
 }
